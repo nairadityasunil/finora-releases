@@ -1,0 +1,34 @@
+# Run by hand on a draft release, before publishing it.
+name: check release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the draft release, such as v1.0.0
+        required: true
+
+# Draft releases are only visible with write access.
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: The two files are there and match each other
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -eu
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.yml --pattern '*.exe'
+          version="${TAG#v}"
+          setup="Finora-Setup-$version.exe"
+          tr -d '\r' < latest.yml > feed.yml
+          test -f "$setup" || { echo "$setup is not attached"; exit 1; }
+          grep -qx "version: $version" feed.yml || { echo "latest.yml is for another version"; exit 1; }
+          grep -qx "path: $setup" feed.yml || { echo "latest.yml names another file"; exit 1; }
+          expected=$(sed -n 's/^sha512: //p' feed.yml)
+          actual=$(openssl dgst -sha512 -binary "$setup" | base64 -w0)
+          test "$expected" = "$actual" || { echo "The installer does not match latest.yml"; exit 1; }
+          echo "$TAG is ready to publish"

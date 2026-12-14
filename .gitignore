@@ -1,0 +1,10 @@
+# Installers are attached to GitHub releases, never committed (they exceed GitHub's file limit).
+*
+!.gitignore
+!.gitattributes
+!README.md
+!.githooks/
+!.githooks/*
+!.github/
+!.github/workflows/
+!.github/workflows/*.yml
