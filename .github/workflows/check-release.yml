@@ -7,7 +7,7 @@ on:
         description: Tag of the draft release, such as v1.0.0
         required: true
 
-# Draft releases are only visible with write access.
+# Draft releases are only visible with write access, and only in the list, not by tag.
 permissions:
   contents: write
 
@@ -21,7 +21,15 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -eu
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.yml --pattern '*.exe'
+          # A draft has no tag yet, so "gh release download <tag>" cannot see it: find it in the list.
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          found=$(jq -r --arg tag "$TAG" '[.[] | select(.tag_name == $tag)] | length' releases.json)
+          test "$found" = "1" || { echo "Found $found releases with the tag $TAG (draft or published)"; exit 1; }
+          jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag) | .assets[]
+            | select(.name == "latest.yml" or (.name | endswith(".exe"))) | "\(.id) \(.name)"' releases.json |
+            while read -r id name; do
+              gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "$name"
+            done
           version="${TAG#v}"
           setup="Finora-Setup-$version.exe"
           tr -d '\r' < latest.yml > feed.yml
